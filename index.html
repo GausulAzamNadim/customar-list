@@ -609,10 +609,51 @@
     <!-- Toast Container -->
     <div id="toastContainer" class="fixed bottom-4 right-4 z-[70] flex flex-col gap-2 pointer-events-none no-print"></div>
 
-    <!-- Application Logic -->
-    <script>
-      (function () {
+    <!-- Application Logic (with Firebase Firestore Cloud Sync) -->
+    <script type="module">
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+      import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+      import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+      (async function () {
         'use strict';
+
+        // ==========================================================
+        // FIREBASE CONFIGURATION (GitHub Pages-এ দেওয়ার আগে এটি পূরণ করুন)
+        // ==========================================================
+        const defaultFirebaseConfig = {
+          apiKey: "YOUR_API_KEY",
+          authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+          projectId: "YOUR_PROJECT_ID",
+          storageBucket: "YOUR_PROJECT_ID.appspot.com",
+          messagingSenderId: "YOUR_SENDER_ID",
+          appId: "YOUR_APP_ID"
+        };
+
+        const firebaseConfig = typeof __firebase_config !== 'undefined'
+          ? JSON.parse(__firebase_config)
+          : defaultFirebaseConfig;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'copydesk-shop-ledger';
+
+        let firestoreDb = null;
+        let auth = null;
+        let useCloud = false;
+
+        try {
+          if (firebaseConfig.apiKey && firebaseConfig.apiKey !== "YOUR_API_KEY") {
+            const app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            firestoreDb = getFirestore(app);
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+              await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+              await signInAnonymously(auth);
+            }
+            useCloud = true;
+          }
+        } catch (err) {
+          console.error("Firebase init failed, running in offline mode:", err);
+        }
 
         const STORAGE_KEY = 'copydesk_pos_ledger_v2';
 
@@ -761,43 +802,81 @@
         }
 
         function formatMonthLabel(ym) {
-          if (!ym || !ym.includes('-')) return 'Unknown Month';
+          if (!ym || !ym.includes('-')) return ym || 'Unknown';
           const [y, m] = ym.split('-');
-          const idx = Math.max(0, Math.min(11, parseInt(m, 10) - 1));
-          return `${BN_MONTHS[idx]} ${y} (${EN_MONTHS[idx]} ${y})`;
+          const idx = parseInt(m, 10) - 1;
+          if (idx < 0 || idx > 11) return ym;
+          return `${EN_MONTHS[idx]} ${y} (${BN_MONTHS[idx]})`;
         }
 
-        function showToast(msg, type = 'success') {
-          const c = document.getElementById('toastContainer');
+        // UI Helpers: Toast, Modals & Confirm
+        function showToast(message, type = 'success') {
+          const container = document.getElementById('toastContainer');
+          if (!container) return;
           const el = document.createElement('div');
-          const cls = type === 'error' ? 'bg-rose-600' : type === 'info' ? 'bg-slate-900' : 'bg-emerald-600';
-          el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium text-white transition-all duration-300 ${cls}`;
-          el.textContent = msg;
-          c.appendChild(el);
+          const colors = {
+            success: 'bg-emerald-600 text-white',
+            error: 'bg-rose-600 text-white',
+            info: 'bg-slate-800 text-white'
+          };
+          el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium transition transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+          el.textContent = message;
+          container.appendChild(el);
+          requestAnimationFrame(() => {
+            el.classList.remove('translate-y-2', 'opacity-0');
+          });
           setTimeout(() => {
-            el.style.opacity = '0';
-            el.style.transform = 'translateY(8px)';
+            el.classList.add('opacity-0', 'translate-y-2');
             setTimeout(() => el.remove(), 300);
-          }, 2600);
+          }, 3000);
         }
 
-        function openConfirm(title, msg, onOk) {
+        function openModal(id) {
+          const el = document.getElementById(id);
+          if (el) el.classList.remove('hidden');
+        }
+
+        function closeModal(id) {
+          const el = document.getElementById(id);
+          if (el) el.classList.add('hidden');
+        }
+
+        function openConfirm(title, message, onOk) {
           document.getElementById('confirmTitle').textContent = title;
-          document.getElementById('confirmMessage').textContent = msg;
+          document.getElementById('confirmMessage').textContent = message;
           confirmCallback = onOk;
-          document.getElementById('confirmModal').classList.remove('hidden');
+          openModal('confirmModal');
         }
 
         function closeConfirm() {
-          document.getElementById('confirmModal').classList.add('hidden');
           confirmCallback = null;
+          closeModal('confirmModal');
         }
 
-        function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
-        function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
-
-        // LocalStorage Load / Save
+        // LocalStorage Load / Save (Now synced with Firebase Firestore)
         function loadDB() {
+          if (useCloud && firestoreDb && auth?.currentUser) {
+            const ledgerRef = doc(firestoreDb, 'artifacts', appId, 'public', 'data', 'ledger', 'main');
+            onSnapshot(ledgerRef, (snap) => {
+              if (snap.exists()) {
+                const parsed = snap.data();
+                db.customers = Array.isArray(parsed.customers) ? parsed.customers : [];
+                db.transactions = Array.isArray(parsed.transactions) ? parsed.transactions : [];
+              } else {
+                db = JSON.parse(JSON.stringify(SEED_DATA));
+                saveDB();
+              }
+              renderAll();
+              if (activeLedgerCustomerId && !document.getElementById('customerLedgerModal').classList.contains('hidden')) {
+                openCustomerLedger(activeLedgerCustomerId);
+              }
+            }, (error) => {
+              console.error("Firestore listen error:", error);
+              showToast('Cloud sync error, check Firebase Rules', 'error');
+            });
+            return;
+          }
+
           try {
             const raw = localStorage.getItem(STORAGE_KEY);
             if (!raw) {
@@ -814,7 +893,20 @@
           }
         }
 
-        function saveDB() {
+        async function saveDB() {
+          if (useCloud && firestoreDb && auth?.currentUser) {
+            try {
+              const ledgerRef = doc(firestoreDb, 'artifacts', appId, 'public', 'data', 'ledger', 'main');
+              await setDoc(ledgerRef, {
+                customers: db.customers,
+                transactions: db.transactions,
+                updatedAt: new Date().toISOString()
+              });
+            } catch (e) {
+              console.error("Cloud save error:", e);
+              showToast('Cloud save failed', 'error');
+            }
+          }
           try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
           } catch (e) {
@@ -1676,6 +1768,9 @@
         initProductCatalogUI();
         loadDB();
         renderAll();
+        if (useCloud) {
+          showToast('Cloud Sync Active (Firebase)', 'info');
+        }
       })();
     </script>
   </body>
