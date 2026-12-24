@@ -337,6 +337,15 @@
                   <input id="customProductName" type="text" placeholder="নতুন প্রোডাক্ট বা সার্ভিসের নাম লিখুন..." class="w-full px-3 py-2 text-sm bg-white border border-indigo-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
                 </div>
 
+                <!-- Print Side Option (Revealed only for Print B/W, Print Colour & Photocopy) -->
+                <div id="printSideWrap" class="hidden">
+                  <label for="printSideSelect" class="block text-xs font-semibold text-indigo-700 mb-1">প্রিন্টের ধরন (Print Side)</label>
+                  <select id="printSideSelect" class="w-full px-3 py-2 text-sm bg-white border border-indigo-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
+                    <option value="এক পিঠ">এক পিঠ (Single Side)</option>
+                    <option value="উভয় পিঠ">উভয় পিঠ (Both Side)</option>
+                  </select>
+                </div>
+
                 <div class="grid grid-cols-2 gap-2.5">
                   <div>
                     <label for="itemQty" class="block text-xs font-semibold text-slate-700 mb-1">Qty (পরিমাণ)</label>
@@ -1196,6 +1205,7 @@
           document.getElementById('billDiscount').value = 0;
           document.getElementById('billPaid').value = 0;
           document.getElementById('customProductWrap').classList.add('hidden');
+          document.getElementById('printSideWrap').classList.remove('hidden');
           document.getElementById('itemRate').value = '';
 
           if (prefillCustomer) {
@@ -1412,19 +1422,26 @@
           saveDB();
           closeModal('addCustomerModal');
           renderAll();
-          showToast('Customer added');
+          showToast('Customer added successfully');
         });
 
-        // Product Select change -> toggle custom input & clear rate
+        // Product Select change -> toggle custom input & print side option & clear rate
         document.getElementById('productSelect').addEventListener('change', (e) => {
           const p = PRODUCT_CATALOG[parseInt(e.target.value, 10)];
           const wrap = document.getElementById('customProductWrap');
+          const sideWrap = document.getElementById('printSideWrap');
           document.getElementById('itemRate').value = '';
           if (p && p.isCustom) {
             wrap.classList.remove('hidden');
+            sideWrap.classList.add('hidden');
             document.getElementById('customProductName').focus();
           } else {
             wrap.classList.add('hidden');
+            if (p && (p.name === 'Print B/W' || p.name === 'Print Colour' || p.name === 'Photocopy')) {
+              sideWrap.classList.remove('hidden');
+            } else {
+              sideWrap.classList.add('hidden');
+            }
           }
         });
 
@@ -1442,6 +1459,9 @@
             }
             name = custom;
             document.getElementById('customProductName').value = '';
+          } else if (p && (p.name === 'Print B/W' || p.name === 'Print Colour' || p.name === 'Photocopy')) {
+            const side = document.getElementById('printSideSelect').value;
+            name = `${p.name} (${side})`;
           }
           const qty = Math.max(1, Number(document.getElementById('itemQty').value) || 1);
           const rate = Math.max(0, Number(document.getElementById('itemRate').value) || 0);
