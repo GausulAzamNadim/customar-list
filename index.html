@@ -59,6 +59,28 @@
   </head>
   <body class="bg-[#F6F7F9] text-[#0F172A] antialiased min-h-screen flex flex-col">
 
+    <!-- Password Lock Screen Overlay -->
+    <div id="lockScreen" class="fixed inset-0 z-[100] bg-slate-900/95 backdrop-blur-md flex items-center justify-center p-4 no-print">
+      <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-sm p-6 sm:p-8 text-center space-y-5">
+        <div class="w-16 h-16 rounded-2xl bg-indigo-600 text-white flex items-center justify-center mx-auto shadow-lg">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+          </svg>
+        </div>
+        <div>
+          <h2 class="font-display font-bold text-2xl text-slate-900">CopyDesk Locked</h2>
+          <p class="text-xs text-slate-500 mt-1 font-bn">অ্যাপে প্রবেশ করতে পাসওয়ার্ড দিন</p>
+        </div>
+        <form id="unlockForm" class="space-y-3">
+          <input id="unlockPasswordInput" type="password" required placeholder="Enter Password / PIN" autocomplete="current-password" class="w-full px-4 py-3 text-center text-lg font-mono tracking-widest bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+          <p id="unlockError" class="hidden text-xs font-semibold text-rose-600 font-bn">ভুল পাসওয়ার্ড! আবার চেষ্টা করুন।</p>
+          <button type="submit" class="w-full py-3 rounded-xl text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] transition shadow-md">
+            Unlock CopyDesk
+          </button>
+        </form>
+      </div>
+    </div>
+
     <!-- Top Navigation Bar -->
     <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm no-print">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-3">
@@ -77,6 +99,12 @@
 
         <!-- Header Actions -->
         <div class="flex items-center gap-2">
+          <!-- Lock App Button -->
+          <button id="btnLockApp" type="button" title="Lock App" class="inline-flex items-center justify-center p-2 rounded-xl text-slate-600 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 border border-slate-200 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+            </svg>
+          </button>
           <!-- Backup / Data Dropdown -->
           <div class="relative" id="dataMenuContainer">
             <button id="dataMenuBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 transition border border-slate-200">
@@ -338,7 +366,7 @@
                 </div>
 
                 <!-- Print Side Option (Revealed only for Print B/W, Print Colour & Photocopy) -->
-                <div id="printSideWrap" class="hidden">
+                <div id="printSideWrap">
                   <label for="printSideSelect" class="block text-xs font-semibold text-indigo-700 mb-1">প্রিন্টের ধরন (Print Side)</label>
                   <select id="printSideSelect" class="w-full px-3 py-2 text-sm bg-white border border-indigo-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500">
                     <option value="এক পিঠ">এক পিঠ (Single Side)</option>
@@ -626,6 +654,49 @@
 
       (async function () {
         'use strict';
+
+        // ==========================================================
+        // APP PASSWORD (এখানে আপনার নিজের পাসওয়ার্ড সেট করুন)
+        // ==========================================================
+        const APP_PASSWORD = '1234';
+        const SESSION_UNLOCK_KEY = 'copydesk_unlocked_session';
+
+        const lockScreenEl = document.getElementById('lockScreen');
+        const unlockForm = document.getElementById('unlockForm');
+        const unlockInput = document.getElementById('unlockPasswordInput');
+        const unlockError = document.getElementById('unlockError');
+
+        function checkLockState() {
+          if (sessionStorage.getItem(SESSION_UNLOCK_KEY) === 'true') {
+            lockScreenEl.classList.add('hidden');
+          } else {
+            lockScreenEl.classList.remove('hidden');
+            setTimeout(() => unlockInput.focus(), 100);
+          }
+        }
+
+        unlockForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          if (unlockInput.value === APP_PASSWORD) {
+            sessionStorage.setItem(SESSION_UNLOCK_KEY, 'true');
+            unlockError.classList.add('hidden');
+            unlockInput.value = '';
+            lockScreenEl.classList.add('hidden');
+          } else {
+            unlockError.classList.remove('hidden');
+            unlockInput.select();
+          }
+        });
+
+        document.getElementById('btnLockApp').addEventListener('click', () => {
+          sessionStorage.removeItem(SESSION_UNLOCK_KEY);
+          unlockInput.value = '';
+          unlockError.classList.add('hidden');
+          lockScreenEl.classList.remove('hidden');
+          setTimeout(() => unlockInput.focus(), 100);
+        });
+
+        checkLockState();
 
         // ==========================================================
         // FIREBASE CONFIGURATION (GitHub Pages-এ দেওয়ার আগে এটি পূরণ করুন)
@@ -1477,22 +1548,6 @@
           if (!btn) return;
           const name = btn.dataset.name;
           currentCart.push({ name, qty: 1, rate: 0, itemDiscount: 0, total: 0 });
-          renderCart();
-        });
-
-        // Quick Add Chips
-        document.getElementById('quickProductChips').addEventListener('click', (e) => {
-          const btn = e.target.closest('.quick-chip');
-          if (!btn) return;
-          const name = btn.dataset.name;
-          const rate = Number(btn.dataset.rate) || 0;
-          const existing = currentCart.find(i => i.name === name && i.rate === rate && !(i.itemDiscount > 0));
-          if (existing) {
-            existing.qty += 1;
-            existing.total = getItemLineTotal(existing);
-          } else {
-            currentCart.push({ name, qty: 1, rate, itemDiscount: 0, total: rate });
-          }
           renderCart();
         });
 
